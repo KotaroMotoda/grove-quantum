@@ -1,4 +1,4 @@
-"""A deliberately small quantum language and a local compiler demonstration."""
+"""A three-qubit circuit language with layout-aware equivalence checks."""
 import argparse
 from pathlib import Path
 
@@ -10,6 +10,7 @@ ROOT = Path(__file__).parent
 
 
 def compile_text(text):
+    """Validate the full program and return its unitary prefix in declaration order."""
     # Measurements are terminal in this language so we can compare ideal states.
     names, ops, measured = {}, [], set()
     arity = {"qubit": 1, "h": 1, "x": 1, "cx": 2, "copy": 2, "measure": 1}
@@ -20,32 +21,32 @@ def compile_text(text):
         op, *args = words
 
         def fail(reason):
-            raise ValueError(f"{line}行目「{raw.strip()}」  {reason}")
+            raise ValueError(f"line {line} [{raw.strip()}] {reason}")
 
         if op not in arity or len(args) != arity[op]:
-            fail("命令名か引数の数を確認してください")
+            fail("unknown instruction or incorrect arity")
         a = args[0]
         if op == "qubit":
             if a in names or not a.isidentifier() or len(names) >= 3 or ops or measured:
-                fail("冒頭で異なる名前の量子ビットを3個まで宣言できます")
+                fail("declare up to three distinct qubit identifiers before any operations")
             names[a] = len(names)
             continue
         if a not in names:
-            fail("未宣言の量子ビットです")
+            fail("undeclared qubit")
         if op == "copy":
-            fail("任意の未知状態を完全に複製する命令は作れません。既知の状態なら準備操作を繰り返せます")
+            fail("copy is forbidden for arbitrary unknown states. A known preparation can be repeated.")
         if op == "measure":
             if a in measured:
-                fail("この言語では各ビットを最後に一度だけ測ります")
+                fail("duplicate measurement")
             measured.add(a)
             continue
         if measured:
-            fail("この言語では測定を末尾にまとめます")
+            fail("measurements must be terminal")
         if op == "cx" and (args[1] not in names or a == args[1]):
-            fail("別々の量子ビットを2個指定してください")
+            fail("cx requires two distinct declared qubits")
         ops.append((op, [names[arg] for arg in args]))
     if not names or measured != set(names):
-        raise ValueError("全量子ビットを測定して終了してください")
+        raise ValueError("declare and measure every qubit exactly once")
     qc = QuantumCircuit(len(names))
     for op, args in ops:
         getattr(qc, op)(*args)
@@ -53,6 +54,7 @@ def compile_text(text):
 
 
 def translate(qc, edges, layout):
+    """Route a circuit using directed hardware edges and a logical-to-physical layout."""
     return transpile(qc, coupling_map=CouplingMap(edges), initial_layout=layout,
                      basis_gates=["x", "h", "cx"], routing_method="basic",
                      optimization_level=0, seed_transpiler=12)
@@ -63,24 +65,24 @@ def demo(text, shots=1024):
     n = circuit.num_qubits
     original = Statevector.from_instruction(circuit)
     original.seed(42)
-    print("理想シミュレーション、表示は右端が先頭の量子ビット")
+    print("Ideal simulation. The first declared qubit is the rightmost bit.")
     for key, value in original.probabilities_dict().items():
         if value > 1e-10:
-            print(f"{key}  理論値 {value:6.1%}")
-    print(f"測定 {shots} 回", {str(k): int(v) for k, v in original.sample_counts(shots).items()})
+            print(f"{key}  probability {value:6.1%}")
+    print(f"{shots} shots", {str(k): int(v) for k, v in original.sample_counts(shots).items()})
     if n != 3:
         return
     line = [(0, 1), (1, 0), (1, 2), (2, 1)]
     for label, edges, layout in [
-            ("三角形・端同士も直接操作", line+[(0, 2), (2, 0)], [0, 1, 2]),
-            ("直線・同じ配置", line, [0, 1, 2]),
-            ("直線・最初に配置を変更", line, [0, 2, 1])]:
+            ("Triangle, identity layout", line+[(0, 2), (2, 0)], [0, 1, 2]),
+            ("Line, identity layout", line, [0, 1, 2]),
+            ("Line, remapped layout", line, [0, 2, 1])]:
         hw = translate(circuit, edges, layout)
         if not Statevector.from_circuit(hw).equiv(original):
             raise AssertionError("logical state changed after routing")
-        print(f"\n{label}    CX {hw.count_ops().get('cx', 0)}回    深さ {hw.depth()}")
+        print(f"\n{label}    CX {hw.count_ops().get('cx', 0)}    depth {hw.depth()}")
         print("\n".join(line.rstrip() for line in str(hw.draw(output="text", fold=-1)).splitlines()))
-    print("最終配置を考慮した論理状態は3方式で一致")
+    print("All three output states agree after accounting for the final layout.")
 
 
 if __name__ == "__main__":
@@ -89,7 +91,7 @@ if __name__ == "__main__":
     cli.add_argument("--shots", type=int, default=1024)
     args = cli.parse_args()
     if not 1 <= args.shots <= 100000:
-        cli.error("--shots は1〜100000")
+        cli.error("--shots must be in 1..100000")
     try:
         demo(args.source.read_text(), args.shots)
     except ValueError as e:

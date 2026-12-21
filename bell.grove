@@ -1,4 +1,4 @@
-# 端と端を使う。middle は最初の配置で間にある。
+# Entangle the endpoints. The identity layout places middle between them.
 qubit left
 qubit middle
 qubit right

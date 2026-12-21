@@ -1,22 +1,64 @@
-# 量子回路と小さな言語
+# Layout-sensitive compilation of three-qubit circuits
 
-Community GROVE「工学史から追うプログラミング言語設計」 — 元田 浩太郎
+[![Verify](https://github.com/KotaroMotoda/grove-quantum/actions/workflows/verify.yml/badge.svg)](https://github.com/KotaroMotoda/grove-quantum/actions/workflows/verify.yml) · [Cite this software](CITATION.cff) · [Japanese guide](README.ja.md)
 
-```sh
-uv run --python 3.12 --with qiskit==2.6.3 python grove.py
-uv run --python 3.12 --with qiskit==2.6.3 python -m unittest
-uv run --python 3.12 --with qiskit==2.6.3 python grove.py copy.grove
+A three-qubit compiler that makes the cost of routing visible. A source program names logical qubits. A separate coupling graph and initial layout tell the compiler where a two-qubit gate can execute. The compiler checks the program, routes it through Qiskit and compares the output state with the original circuit.
+
+## Effect of initial placement
+
+[bell.grove](bell.grove) entangles the first and third qubits. Its middle qubit starts idle. The experiment changes connectivity and then placement, keeping the program and gate basis fixed.
+
+| Coupling graph | Logical → physical | CX gates | Depth |
+|---|---|---:|---:|
+| Triangle | 0, 1, 2 | 1 | 2 |
+| Line | 0, 1, 2 | 4 | 5 |
+| Line | 0, 2, 1 | 1 | 2 |
+
+On the line, the identity layout puts the interacting pair two edges apart. Basic routing inserts a swap, decomposed into three CX gates. Placing the pair on adjacent sites avoids that cost. All three final states agree up to global phase after accounting for the output permutation. [Circuit diagrams and measured counts](bell.txt)
+
+## Language and compiler interface
+
+```text
+qubit left
+qubit middle
+qubit right
+h left
+cx left right
+measure left
+measure middle
+measure right
 ```
 
-ローカルの理想シミュレーションです。bell.groveでは000と101がほぼ半々になります。配線と初期配置を変えて、必要なCX命令数を比較できます。最後の例では自作言語の検査がcopyを拒否し、終了コード2で止まります。実機やクラウドの登録は不要です。
+[compile_text](grove.py) accepts one to three named qubits, H, X and CX gates, and one terminal measurement per declared qubit. It returns the unitary prefix. The simulator samples the state separately, with the first declared qubit on the right of the printed bit string. [copy.grove](copy.grove) exercises a deliberate diagnostic for arbitrary state copying.
 
-## 手元で試す
+```python
+from pathlib import Path
+from grove import compile_text, translate
 
-参加者の方は自由にダウンロードして実行してください。GitHub の Code → Download ZIP で展開するか、次のコマンドで取得し、このフォルダで上記の手順を実行します。
-
-```sh
-git clone https://github.com/KotaroMotoda/grove-quantum.git
-cd grove-quantum
+qc = compile_text(Path("bell.grove").read_text())
+line = [(0, 1), (1, 0), (1, 2), (2, 1)]
+routed = translate(qc, line, [0, 2, 1])
+print(routed.count_ops(), routed.depth())
 ```
 
-記載のシェルコマンドは macOS・Linux・Windows の WSL 用です。Python の実験では [uv](https://docs.astral.sh/uv/) を使うと依存パッケージを一時環境に用意できます。
+## Reproduce the routing study
+
+Use Python 3.12 in a virtual environment from the repository root.
+
+```sh
+python -m pip install -r requirements.txt
+python grove.py bell.grove --shots 1024
+python -m unittest -v
+```
+
+The [tests](test_grove.py) check layout-sensitive gate counts, logical states and invalid programs. The negative case `python grove.py copy.grove` exits with status 2.
+
+## Scope
+
+The graph is bidirectional. The [Qiskit transpiler](https://quantum.cloud.ibm.com/docs/en/api/qiskit/compiler) uses basic routing, basis X/H/CX, optimization level 0 and seed 12. These gate counts describe this routing policy. Other strategies can produce different counts. The exact comparison tests the specified input state, not equivalence for all inputs. Sampling uses seed 42 and an ideal simulator. Physical noise, pulse schedules and QPU latency are outside the study.
+
+## Independent evaluation
+
+[Report a reproduction](https://github.com/KotaroMotoda/grove-quantum/issues/new?template=reproduction.md) with a small .grove program, coupling edges, initial layout and final permutations. Results that disagree with the baseline are welcome. Include the commit ID and the exact command so that others can repeat the comparison.
+
+[Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) for the original code · [Software citation](CITATION.cff) by Kotaro Motoda

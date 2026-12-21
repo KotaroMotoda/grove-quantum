@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it and report the commit you evaluated."
+title: "Layout-sensitive compilation of three-qubit circuits"
+type: software
+authors:
+  - family-names: Motoda
+    given-names: Kotaro
+repository-code: "https://github.com/KotaroMotoda/grove-quantum"
+license: MIT
+keywords:
+  - qiskit
+  - quantum-computing
+  - compilers
+  - quantum-circuits
+  - transpilation

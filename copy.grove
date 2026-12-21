@@ -1,3 +1,6 @@
 qubit source
+qubit destination
 h source
 copy source destination
+measure source
+measure destination

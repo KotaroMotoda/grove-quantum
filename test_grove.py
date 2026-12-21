@@ -21,6 +21,10 @@ class TestLanguage(unittest.TestCase):
             with self.subTest(code=code), self.assertRaises(ValueError):
                 compile_text(code)
 
+    def test_copy_diagnostic(self):
+        with self.assertRaisesRegex(ValueError, "line 4 .*copy is forbidden"):
+            compile_text((ROOT/"copy.grove").read_text())
+
     def test_known_state_can_be_prepared_twice(self):
         qc = compile_text("qubit a\nqubit b\nx a\nx b\nmeasure a\nmeasure b")
         self.assertAlmostEqual(Statevector.from_instruction(qc).probabilities()[3], 1)
