@@ -1,0 +1,9 @@
+# 端と端を使う。middle は最初の配置で間にある。
+qubit left
+qubit middle
+qubit right
+h left
+cx left right
+measure left
+measure middle
+measure right
