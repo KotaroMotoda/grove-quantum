@@ -62,3 +62,9 @@ The graph is bidirectional. The [Qiskit transpiler](https://quantum.cloud.ibm.co
 [Report a reproduction](https://github.com/KotaroMotoda/grove-quantum/issues/new?template=reproduction.md) with a small .grove program, coupling edges, initial layout and final permutations. Results that disagree with the baseline are welcome. Include the commit ID and the exact command so that others can repeat the comparison.
 
 [Contribution guide](CONTRIBUTING.md) · [MIT license](LICENSE) for the original code · [Software citation](CITATION.cff) by Kotaro Motoda
+
+## Exhaustive initial placement
+
+[Japanese Colab](https://colab.research.google.com/github/KotaroMotoda/grove-quantum/blob/main/Quantum.ja.ipynb) runs on a CPU with Qiskit 2.6.3. No hardware credentials are needed.
+
+`layout_search.placements(program, edges)` enumerates the six permutations of three qubits. It returns tuples sorted by CX count, circuit depth and initial placement. On the line, four layouts require one CX and two require four. The equivalence check compares the state reached from the all-zero input, accounting for the final permutation. This search fixes routing and the gate basis. It does not minimize execution time or noise on a physical device.
